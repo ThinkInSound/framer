@@ -10,7 +10,7 @@ export function matrix(shape, half) {
   test(`${shape}: all options, half ${half + 1}`, () => {
     for (let i = half; i < 39; i += 2) {
       const o = { shape, w: 150, h: 200, pattern: pats[i % pats.length], profile: profs[i % profs.length], corner: cors[i % cors.length], hang: hangs[i % hangs.length], edge: edges[(i >> 1) % 4], patternStyle: styles[i % 3],
-        accent: i % 4 !== 0, hold: ['clips', 'panel', 'clips', 'ridges', 'none'][(i >> 1) % 5], hangCount: 1 + (i % 2), text: i % 5 === 0 ? 'Est. 2026' : '', textPos: i % 10 ? 'top' : 'bottom', textStyle: styles[(i + 1) % 3], outerRadius: i % 3 ? 0 : 12, openingRadius: i % 4 ? 0 : 10, chamferLip: i % 7 !== 0, split: ['auto', 'auto', 'two', 'auto', 'four'][i % 5] };
+        accent: i % 4 !== 0, hold: ['twist', 'panel', 'clips', 'twist', 'ridges', 'twist', 'none'][(i >> 1) % 7], join: i % 3 ? 'twist' : 'key', hangCount: 1 + (i % 2), text: i % 5 === 0 ? 'Est. 2026' : '', textPos: i % 10 ? 'top' : 'bottom', textStyle: styles[(i + 1) % 3], outerRadius: i % 3 ? 0 : 12, openingRadius: i % 4 ? 0 : 10, chamferLip: i % 7 !== 0, split: ['auto', 'auto', 'two', 'auto', 'four'][i % 5] };
       const d = check(o);
       if (o.pattern !== 'none') assert.ok(!d.warnings.some(w => /pattern does not fit/.test(w)), `no pattern: ${JSON.stringify(o)}`);
     }

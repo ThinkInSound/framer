@@ -22,7 +22,8 @@ test('tiny, huge and silly sizes', () => {
 test('oversized frames split into pieces that fit', () => {
   const d = check({ w: 406, h: 508 });
   assert.equal(d.parts.filter(p => p.kind === 'frame').length, 4);
-  assert.equal(d.parts.filter(p => p.kind === 'key').length, 4);
+  assert.equal(d.parts.filter(p => p.kind === 'lock').length, 4);
+  assert.equal(check({ w: 406, h: 508, join: 'key' }).parts.filter(p => p.kind === 'key').length, 4);
 });
 test('too shallow a frame is deepened, with a warning', () => { const d = check({ depth: 5 }); assert.ok(d.info.resolved.depth > 9); assert.match(d.warnings.join(), /depth raised/); });
 test('3MF holds named two-colour parts, inside the bed', () => {
@@ -40,6 +41,13 @@ test('3MF holds named two-colour parts, inside the bed', () => {
   }
 });
 test('STL is well formed', () => { const m = build().parts[0].body, s = buildSTL(m); assert.equal(s.length, 84 + (m.tri.length / 3) * 50); });
+test('twist brackets lock, release and stay clear of hangers on common frames', () => {
+  for (const o of [{}, { shape: 'oval' }, { shape: 'heart', w: 150, h: 140 }, { shape: 'arch' }, { w: 279, h: 356 }, { w: 54, h: 86, face: 18, cornerSize: 12, hang: 'sawtooth' }, { hang: 'dring' }, { hang: 'magnets' }]) {
+    const d = check(o);
+    assert.ok(d.parts.filter(p => p.kind === 'latch').length >= 4, JSON.stringify(o));
+    assert.ok(d.info.hangOK && !d.warnings.length, JSON.stringify(o) + d.warnings.join());
+  }
+});
 test('clips replace the backing and fit every common frame', () => {
   for (const o of [{}, { shape: 'oval' }, { shape: 'heart', w: 150, h: 140 }, { shape: 'circle' }, { w: 279, h: 356 }, { w: 54, h: 86, face: 16, cornerSize: 12, hang: 'sawtooth' }, { hang: 'dring' }, { hang: 'magnets' }]) {
     const d = check({ ...o, hold: 'clips' }), clips = d.parts.filter(p => p.kind === 'clip');

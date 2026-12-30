@@ -12,7 +12,15 @@ export function check(o, extra) {
       const m = q.body.rotate([0, 0, q.at.angle]).translate([q.at.x, q.at.y, q.at.z]);
       return { grip: m.intersect(frame).volume(), press: m.intersect(picture.extrude(r.info.rabbet - back).translate([0, 0, back])).volume(), hold: m.project().intersect(picture).area() };
     });
-    return { more: extra?.(r), clips, parts: r.parts.map(q => {
+    const locks = r.parts.filter(q => q.at?.turn).map(q => {
+      const { x, y, z, angle, turn } = q.at, pose = (t = 0, dz = 0) => q.body.rotate([0, 0, angle + t]).translate([x, y, z + dz]);
+      const hit = m => m.intersect(frame).volume(), a = (angle * Math.PI) / 180;
+      return { name: q.name, kind: q.kind, rest: hit(pose()), entry: Math.max(...[0, 1, 2.5, 4, 6].map(k => hit(pose(-turn, -k)))),
+        turning: Math.max(...[-75, -60, -45, -30, -15].map(t => hit(pose(t)))), pull: hit(pose(0, -1)), over: hit(pose(20)),
+        press: pose().intersect(picture.extrude(r.info.rabbet - back).translate([0, 0, back])).volume(), cover: pose().project().intersect(picture).area(),
+        apart: hit(pose().translate([Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0])) };
+    });
+    return { more: extra?.(r), locks, clips, parts: r.parts.map(q => {
       const all = q.accent ? q.body.add(q.accent) : q.body;
       return { ok: q.body.status() === 'NoError' && (!q.accent || q.accent.status() === 'NoError'), pieces: all.decompose().filter(m => m.volume() > 0.01).length,
         clash: q.accent ? q.body.intersect(q.accent).volume() : 0, box: all.boundingBox(), kind: q.kind,
@@ -21,6 +29,16 @@ export function check(o, extra) {
     }) };
   });
   const tag = JSON.stringify(o);
+  for (const l of d.extra.locks) {
+    const at = `${l.name}: ${JSON.stringify(l)} ${tag}`;
+    assert.ok(l.rest < 0.6, `rubs when locked, ${at}`); // the click dome and the snug bore may just touch
+    assert.ok(l.entry < 0.6, `cannot drop in, ${at}`);
+    assert.ok(l.turning < 1.5, `jams while turning, ${at}`);
+    assert.ok(l.pull > 3, `falls out when locked, ${at}`);
+    assert.ok(l.over > 1, `turns too far, ${at}`);
+    if (l.kind === 'latch') { assert.ok(l.press > 0.01 && l.press < 4, `picture pressure, ${at}`); assert.ok(l.cover > 15, `misses the picture, ${at}`); }
+    else assert.ok(l.apart > 3, `does not hold the seam, ${at}`);
+  }
   for (const c of d.extra.clips) {
     assert.ok(c.grip > 0.05 && c.grip < 6, `clip grip is ${c.grip} mm3: ${tag}`); // only the crush ribs may bite
     assert.ok(c.press < 12, `clip runs into the picture by ${c.press} mm3: ${tag}`);

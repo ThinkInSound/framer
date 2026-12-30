@@ -1,5 +1,5 @@
 import './style.css';
-import { DEFAULTS, FONTS, HOLD } from './defaults.js';
+import { DEFAULTS, FONTS, HOLD, JOIN } from './defaults.js';
 import { PATTERNS, PROFILES, CORNERS } from './ornaments.js';
 import { makeOutline, clipLeft } from './shapes.js';
 import { build3MF, buildSTLZip, buildTemplateSVG } from './export.js';
@@ -188,11 +188,11 @@ $('#controls').append(
     slider('nailHead', 'Nail or screw head diameter', 4, 14, 0.5, { show: s => ['keyhole', 'peg'].includes(s.hang) }), slider('nailShank', 'Nail or screw shank diameter', 1.5, 8, 0.5, { show: s => ['keyhole', 'hole', 'loop'].includes(s.hang) }),
     slider('magnetD', 'Magnet diameter', 4, 25, 0.5, { show: s => s.hang === 'magnets' }), slider('magnetH', 'Magnet thickness', 1, 8, 0.5, { show: s => s.hang === 'magnets' }),
     toggle('stand', 'Add a pair of tabletop stand feet'), slider('standAngle', 'Lean back', 5, 25, 1, { show: s => s.stand, unit: '°' })),
-  section('Holding the picture', true, select('hold', 'Hold it in with', HOLD), slider('glass', 'Glass or acrylic thickness', 0, 6, 0.1), slider('photo', 'Picture and mat thickness', 0.2, 8, 0.1), slider('backing', 'Backing thickness', 1, 6, 0.2, { show: s => s.hold !== 'clips' }),
+  section('Holding the picture', true, select('hold', 'Hold it in with', HOLD), slider('glass', 'Glass or acrylic thickness', 0, 6, 0.1), slider('photo', 'Picture and mat thickness', 0.2, 8, 0.1), slider('backing', 'Backing thickness', 1, 6, 0.2, { show: s => !['clips', 'twist'].includes(s.hold) }),
     slider('lip', 'Lip over the picture edge', 2, 15, 0.5), slider('clearance', 'Gap around the picture', 0.2, 2, 0.1),
     toggle('chamferLip', 'Slope the lip so it prints without supports')),
   section('Colours', false, toggle('accent', 'Ornament in a second colour (AMS)'), colour('bodyColor', 'Frame'), colour('accentColor', 'Ornament', s => s.accent)),
-  section('Splitting for the bed', false, select('split', 'Split the frame', { auto: 'Only if it is too big', none: 'Never', two: 'Always in two', four: 'Always in four' })),
+  section('Splitting for the bed', false, select('split', 'Split the frame', { auto: 'Only if it is too big', none: 'Never', two: 'Always in two', four: 'Always in four' }), select('join', 'Join the pieces with', JOIN, s => s.split !== 'none')),
   section('Saved designs', false, ...savedDesigns(), el('button', { type: 'button', className: 'small', textContent: 'Reset everything', onclick: () => { if (confirm('Reset all options to the starting design?')) { state = { ...DEFAULTS }; refresh(); } } })),
 );
 

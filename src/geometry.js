@@ -1,5 +1,6 @@
 import { BED } from './defaults.js';
 import { makeOutline, patternRuns, cornerSpots, textPath, Path, clipLeft } from './shapes.js';
+import { lockTools, SINK } from './locks.js';
 import { PATTERNS, CORNERS, PROFILES } from './ornaments.js';
 
 const EPS = 0.01;
@@ -52,10 +53,12 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
   const pts = prof.pts(p.face).map(q => [...q]);
   p.drop = Math.min(p.drop, prof.maxDrop ?? Infinity);
   const nubProud = p.clearance + 0.5;
-  const clips = p.hold === 'clips', ridges = p.hold === 'panel' || p.hold === 'ridges';
+  const clips = p.hold === 'clips', twist = p.hold === 'twist', ridges = p.hold === 'panel' || p.hold === 'ridges';
   const CLIP = { neck: 4, wide: 6.5, reach: 8, sink: 0.2, room: 3 }; // half widths, tongue length, recess, space behind the picture
-  const nubH = clips ? CLIP.room : ridges ? 2 * nubProud + 0.4 : 0.6;
-  const rabbet = nubH + (clips ? 0 : p.backing) + p.photo + p.glass;
+  const locks = lockTools(wasm);
+  const latch = locks.bracket(Math.min(7, Math.min(p.w, p.h) / 6));
+  const nubH = clips ? CLIP.room : twist ? latch.room : ridges ? 2 * nubProud + 0.4 : 0.6;
+  const rabbet = nubH + (clips || twist ? 0 : p.backing) + p.photo + p.glass;
   const lipT = p.lip / p.face;
   const profileAt = t => {
     for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) {
@@ -241,6 +244,18 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
     return prism(grown, 0.1, depth + 1 + depthCut).subtract(mould).volume() < 0.5;
   };
   const claim = foot => { solid = solid.subtract(foot.offset(1.2, 'Round', 2, 24)); };
+  // As fits(), for something that may open into the picture recess.
+  const fitsOpen = (foot, depth) => {
+    const grown = foot.offset(1, 'Round', 2, 24).subtract(insert);
+    return grown.subtract(solid).area() < 0.05 && prism(grown, 0.1, depth + 1 + depthCut).subtract(mould).volume() < 0.5;
+  };
+  // Puts a quarter-turn lock at a pivot if there is room, and cuts its socket.
+  const seat = (lock, x, y, angle) => {
+    const put = cs => cs.rotate(angle).translate([x, y]);
+    if (!fitsOpen(put(lock.core), lock.coreDepth) || !fitsOpen(put(lock.swept), lock.sweptDepth)) return null;
+    backCuts.push(lock.socket.rotate([0, 0, angle]).translate([x, y, 0])); claim(put(lock.core.add(lock.swept)));
+    return { x, y, z: SINK, angle, turn: 90 };
+  };
   const backCuts = [], extras = [], parts = [];
   let loops = null;
 
@@ -268,8 +283,17 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
     });
     return best;
   };
+  let ringCount = 0;
   const joint = (ax, sign) => {
     const i = crossing(insertPoly, ax, sign), o = crossing(outlinePoly, ax, sign), room = Math.abs(o - i);
+    if (p.join === 'twist') {
+      const R = Math.min(9, (room - 2.4) / 2), mid = (i + o) / 2, angle = ax === 0 ? (sign > 0 ? 0 : 180) : sign > 0 ? -90 : 90;
+      if (R >= 7) {
+        const ring = locks.joint(R), at = seat(ring, ax === 0 ? 0 : mid, ax === 0 ? mid : 0, angle);
+        if (at) { extras.push({ name: `Twist joint ${++ringCount}`, kind: 'lock', body: ring.body, at }); return; }
+      }
+      notes.push('One of the splits is too slim for a twist joint, so it has a joining key instead.');
+    }
     const hw = Math.min(8, (room - 3.4) / 2), c = (i + o) / 2;
     const bow = (g, l) => {
       const q = [[-l, -hw - g], [0, -hw * 0.5 - g], [l, -hw - g], [l, hw + g], [0, hw * 0.5 + g], [-l, hw + g]];
@@ -287,6 +311,7 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
     const q = [[-13 + g, -hw + g], [0, -hw * 0.5 + g], [13 - g, -hw + g], [13 - g, hw - g], [0, hw * 0.5 - g], [-13 + g, hw - g]];
     extras.push({ name: `Joining key ${k + 1}`, kind: 'key', body: prism(poly(q), 0, d - 0.4) });
   });
+  if (ringCount) notes.push('Twist joints: hold the pieces together face down, drop each ring in with its handle pointing at the picture, then turn it clockwise until it clicks.');
   if (joints.length) notes.push('Push the joining keys into the back with a little glue.');
 
   // ---------- hanging ----------
@@ -365,7 +390,42 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
     loops = { tabs: Manifold.union(tabs).subtract(prism(insert, -1, 20)), holes: Manifold.union(holes) };
   }
 
-  // ---------- push-in clips ----------
+  // ---------- holding the picture ----------
+  // Spreads holders round the picture edge, mirrored left to right, moving each
+  // one along until `place` accepts it. The angle turns +y to face outwards.
+  const aroundPicture = (span, seam, apart, place, what) => {
+    const n = insertPoly.length, base = insertPoly.findIndex((a, i) => { const b = insertPoly[(i + 1) % n]; return a[0] <= 0 && b[0] > 0 && a[1] < 0; });
+    const a = insertPoly[base], b = insertPoly[(base + 1) % n];
+    const start = [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
+    const track = new Path([start, ...insertPoly.slice(base + 1), ...insertPoly.slice(0, base + 1)], true);
+    const count = Math.min(16, Math.max(4, Math.round(track.length / 220) * 2)), placed = [];
+    for (let k = 0; k < count; k++) {
+      const mirror = k < count / 2 ? 1 : -1;
+      for (let j = 0; j < 80; j++) {
+        const at = (track.length * (k + 0.5)) / count + mirror * (j % 2 ? 1 : -1) * Math.ceil(j / 2);
+        const q = track.point(at), l = track.point(at - span), r = track.point(at + span);
+        const len = Math.hypot(r.x - l.x, r.y - l.y);
+        const sag = Math.abs((r.x - l.x) * (l.y - q.y) - (l.x - q.x) * (r.y - l.y)) / len;
+        if (sag > 0.9 || len < span * 1.94 || (splitX && Math.abs(q.x) < seam) || (splitY && Math.abs(q.y) < seam)) continue;
+        if (placed.some(o => Math.hypot(o.x - q.x, o.y - q.y) < apart)) continue;
+        const done = place(q, (Math.atan2(l.x - r.x, r.y - l.y) * 180) / Math.PI - 90);
+        if (done) { placed.push(done); break; }
+      }
+    }
+    if (placed.length < 2) warn(`The frame is too slim for ${what}. Widen it, or choose another way to hold the picture.`);
+    else if (placed.length < count) warn(`Only ${placed.length} of ${count} ${what} fit. Widen the frame for a firmer hold.`);
+    return placed;
+  };
+
+  if (twist) {
+    const placed = aroundPicture(7, 17, 24, (q, angle) => {
+      const a = (angle * Math.PI) / 180;
+      return seat(latch, q.x - Math.sin(a) * latch.off, q.y + Math.cos(a) * latch.off, angle);
+    }, 'twist brackets');
+    placed.forEach((at, i) => extras.push({ name: `Twist bracket ${i + 1}`, kind: 'latch', body: latch.body, at }));
+    if (placed.length) notes.push('Twist brackets: lay the picture in, drop each bracket in with its arm along the frame, then turn it clockwise with a coin until the arm clicks over the picture.');
+  }
+
   // A dovetail foot presses into the back of the frame; its tongue holds the picture.
   // Clip drawings use x along the edge and y outwards from the edge of the recess.
   if (clips) {
@@ -375,31 +435,13 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
       const y1 = Math.max(0, y0); // straight neck up to the edge of the recess, then the flare
       return poly([[-at(y0) + g, y0], [at(y0) - g, y0], [at(y1) - g, y1], [CLIP.wide - g, long - g], [g - CLIP.wide, long - g], [g - at(y1), y1]]);
     };
-    const base = insertPoly.findIndex((a, i) => { const b = insertPoly[(i + 1) % insertPoly.length]; return a[0] <= 0 && b[0] > 0 && a[1] < 0; });
-    const a = insertPoly[base], b = insertPoly[(base + 1) % insertPoly.length];
-    const start = [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
-    const track = new Path([start, ...insertPoly.slice(base + 1), ...insertPoly.slice(0, base + 1)], true);
-    const count = Math.min(16, Math.max(4, Math.round(track.length / 220) * 2)), placed = [];
     const depth = 4;
-    for (let k = 0; k < count && long >= 4; k++) {
-      const mirror = k < count / 2 ? 1 : -1;
-      for (let j = 0; j < 80; j++) {
-        const at = (track.length * (k + 0.5)) / count + mirror * (j % 2 ? 1 : -1) * Math.ceil(j / 2);
-        const q = track.point(at), l = track.point(at - 7), r = track.point(at + 7);
-        const len = Math.hypot(r.x - l.x, r.y - l.y);
-        const sag = Math.abs((r.x - l.x) * (l.y - q.y) - (l.x - q.x) * (r.y - l.y)) / len;
-        if (sag > 0.9 || len < 13.6 || (splitX && Math.abs(q.x) < 10) || (splitY && Math.abs(q.y) < 10)) continue;
-        if (placed.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 16)) continue;
-        const angle = (Math.atan2(l.x - r.x, r.y - l.y) * 180) / Math.PI - 90; // turn y to face outwards
-        const put = cs => cs.rotate(angle).translate([q.x, q.y]);
-        if (!fits(put(tail(0, 2.2)), depth)) continue;
-        backCuts.push(prism(put(tail(0, -3)), -1, depth)); claim(put(tail(0, 0)));
-        placed.push({ x: q.x, y: q.y, z: CLIP.sink, angle }); break;
-      }
-    }
-    if (placed.length < count) warn(placed.length < 2
-      ? 'The frame is too slim for push-in clips. Widen it, or choose another way to hold the picture.'
-      : `Only ${placed.length} of ${count} clips fit. Widen the frame for a firmer hold.`);
+    const placed = aroundPicture(7, 10, 16, (q, angle) => {
+      const put = cs => cs.rotate(angle).translate([q.x, q.y]);
+      if (long < 4 || !fits(put(tail(0, 2.2)), depth)) return null;
+      backCuts.push(prism(put(tail(0, -3)), -1, depth)); claim(put(tail(0, 0)));
+      return { x: q.x, y: q.y, z: CLIP.sink, angle };
+    }, 'push-in clips');
     const thick = CLIP.room - CLIP.sink + 0.1; // a touch over, so it presses on the picture
     const foot = prism(tail(0.1, -0.5), 0, depth - 0.3);
     const ribs = prism(CrossSection.union([-1, 1].flatMap(e => [0.35, 0.75].map(f => circle(0.5, e * (CLIP.neck + (CLIP.wide - CLIP.neck) * f - 0.32), long * f, 16)))), 0, depth - 1.3);

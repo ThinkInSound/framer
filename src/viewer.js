@@ -86,9 +86,9 @@ export function createViewer(canvas) {
       }
     }
     for (const part of design.parts) {
-      if (view !== 'plates' && !['frame', 'panel', 'clip'].includes(part.kind)) continue;
+      if (view !== 'plates' && !['frame', 'panel'].includes(part.kind) && !part.at) continue;
       const g = new THREE.Group();
-      g.add(mesh(geom(part.body), part.kind === 'panel' ? mats.panel : part.kind === 'clip' && view === 'back' ? mats.accent : mats.body));
+      g.add(mesh(geom(part.body), part.kind === 'panel' ? mats.panel : part.at && view === 'back' ? mats.accent : mats.body));
       if (part.accent) g.add(mesh(geom(part.accent), mats.accent));
       if (view === 'plates') {
         const { rot, x, y, plate } = part.place, { min, max } = part.box, [ox, oy] = plateAt(plate);
