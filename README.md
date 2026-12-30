@@ -28,3 +28,7 @@ Everything runs on your computer. Designs are saved in that browser.
 | `src/main.js`, `src/viewer.js` | Controls and 3D preview |
 
 `npm test` checks the geometry. `node test/slice.mjs <folder>` slices sample frames with an installed Bambu Studio.
+
+## Licence
+
+MIT, see `LICENSE`. The fonts in `public/fonts` keep their own open licences, included beside them.
