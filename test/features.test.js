@@ -40,3 +40,12 @@ test('3MF holds named two-colour parts, inside the bed', () => {
   }
 });
 test('STL is well formed', () => { const m = build().parts[0].body, s = buildSTL(m); assert.equal(s.length, 84 + (m.tri.length / 3) * 50); });
+test('clips replace the backing and fit every common frame', () => {
+  for (const o of [{}, { shape: 'oval' }, { shape: 'heart', w: 150, h: 140 }, { shape: 'circle' }, { w: 279, h: 356 }, { w: 54, h: 86, face: 16, cornerSize: 12, hang: 'sawtooth' }, { hang: 'dring' }, { hang: 'magnets' }]) {
+    const d = check({ ...o, hold: 'clips' }), clips = d.parts.filter(p => p.kind === 'clip');
+    assert.ok(clips.length >= 4, `${clips.length} clips: ${JSON.stringify(o)}`);
+    assert.ok(!d.parts.some(p => p.kind === 'panel')); assert.ok(d.info.hangOK, JSON.stringify(o));
+    assert.ok(!d.warnings.some(w => /clip/.test(w)), d.warnings.join());
+  }
+  assert.match(check({ face: 8, hang: 'none', hold: 'clips' }).warnings.join(), /too slim for push-in clips/);
+});

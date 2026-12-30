@@ -1,5 +1,5 @@
 import './style.css';
-import { DEFAULTS, FONTS } from './defaults.js';
+import { DEFAULTS, FONTS, HOLD } from './defaults.js';
 import { PATTERNS, PROFILES, CORNERS } from './ornaments.js';
 import { makeOutline, clipLeft } from './shapes.js';
 import { build3MF, buildSTLZip, buildTemplateSVG } from './export.js';
@@ -11,7 +11,9 @@ const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem('framer.' + k)) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem('framer.' + k, JSON.stringify(v)); return true; } catch { return false; } },
 };
-const known = o => Object.fromEntries(Object.entries(o).filter(([k, v]) => k in DEFAULTS && typeof v === typeof DEFAULTS[k]));
+// Designs saved before `hold` existed used two switches instead.
+const dated = o => ('panel' in o && !('hold' in o) ? { ...o, hold: o.panel ? 'panel' : o.nubs ? 'ridges' : 'none' } : o);
+const known = o => Object.fromEntries(Object.entries(dated(o)).filter(([k, v]) => k in DEFAULTS && typeof v === typeof DEFAULTS[k]));
 
 let state = { ...DEFAULTS, ...known(store.get('current', {})) };
 let unit = store.get('unit', 'mm');
@@ -186,8 +188,8 @@ $('#controls').append(
     slider('nailHead', 'Nail or screw head diameter', 4, 14, 0.5, { show: s => ['keyhole', 'peg'].includes(s.hang) }), slider('nailShank', 'Nail or screw shank diameter', 1.5, 8, 0.5, { show: s => ['keyhole', 'hole', 'loop'].includes(s.hang) }),
     slider('magnetD', 'Magnet diameter', 4, 25, 0.5, { show: s => s.hang === 'magnets' }), slider('magnetH', 'Magnet thickness', 1, 8, 0.5, { show: s => s.hang === 'magnets' }),
     toggle('stand', 'Add a pair of tabletop stand feet'), slider('standAngle', 'Lean back', 5, 25, 1, { show: s => s.stand, unit: '°' })),
-  section('Glass and backing', false, slider('glass', 'Glass or acrylic thickness', 0, 6, 0.1), slider('photo', 'Picture and mat thickness', 0.2, 8, 0.1), slider('backing', 'Backing thickness', 1, 6, 0.2),
-    toggle('panel', 'Print a backing panel'), toggle('nubs', 'Snap ridges to hold the backing in'), slider('lip', 'Lip over the picture edge', 2, 15, 0.5), slider('clearance', 'Gap around the picture', 0.2, 2, 0.1),
+  section('Holding the picture', true, select('hold', 'Hold it in with', HOLD), slider('glass', 'Glass or acrylic thickness', 0, 6, 0.1), slider('photo', 'Picture and mat thickness', 0.2, 8, 0.1), slider('backing', 'Backing thickness', 1, 6, 0.2, { show: s => s.hold !== 'clips' }),
+    slider('lip', 'Lip over the picture edge', 2, 15, 0.5), slider('clearance', 'Gap around the picture', 0.2, 2, 0.1),
     toggle('chamferLip', 'Slope the lip so it prints without supports')),
   section('Colours', false, toggle('accent', 'Ornament in a second colour (AMS)'), colour('bodyColor', 'Frame'), colour('accentColor', 'Ornament', s => s.accent)),
   section('Splitting for the bed', false, select('split', 'Split the frame', { auto: 'Only if it is too big', none: 'Never', two: 'Always in two', four: 'Always in four' })),

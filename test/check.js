@@ -6,7 +6,13 @@ import { BED } from '../src/defaults.js';
 export function check(o, extra) {
   const d = build(o, r => {
     const { w, h } = r.info.resolved;
-    return { more: extra?.(r), parts: r.parts.map(q => {
+    const frame = wasm.Manifold.union(r.parts.filter(q => q.kind === 'frame').map(q => q.body));
+    const picture = wasm.CrossSection.nonZero([r.insert]).offset(-r.info.resolved.clearance, 'Miter', 3), back = r.info.back;
+    const clips = r.parts.filter(q => q.kind === 'clip').map(q => {
+      const m = q.body.rotate([0, 0, q.at.angle]).translate([q.at.x, q.at.y, q.at.z]);
+      return { grip: m.intersect(frame).volume(), press: m.intersect(picture.extrude(r.info.rabbet - back).translate([0, 0, back])).volume(), hold: m.project().intersect(picture).area() };
+    });
+    return { more: extra?.(r), clips, parts: r.parts.map(q => {
       const all = q.accent ? q.body.add(q.accent) : q.body;
       return { ok: q.body.status() === 'NoError' && (!q.accent || q.accent.status() === 'NoError'), pieces: all.decompose().filter(m => m.volume() > 0.01).length,
         clash: q.accent ? q.body.intersect(q.accent).volume() : 0, box: all.boundingBox(), kind: q.kind,
@@ -15,6 +21,11 @@ export function check(o, extra) {
     }) };
   });
   const tag = JSON.stringify(o);
+  for (const c of d.extra.clips) {
+    assert.ok(c.grip > 0.05 && c.grip < 6, `clip grip is ${c.grip} mm3: ${tag}`); // only the crush ribs may bite
+    assert.ok(c.press < 12, `clip runs into the picture by ${c.press} mm3: ${tag}`);
+    assert.ok(c.hold > 5, `clip misses the picture: ${tag}`);
+  }
   d.extra.parts.forEach((q, i) => {
     const p = d.parts[i], at = `${tag} ${p.name}`;
     assert.ok(q.ok, `invalid solid: ${at}`);

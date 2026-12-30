@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const dir = process.argv[2], BS = 'C:/Program Files/Bambu Studio', prof = BS + '/resources/profiles/BBL/';
 const cases = {
   default: {}, split: { w: 280, h: 356, pattern: 'rope', stand: true }, heart: { shape: 'heart', w: 150, h: 140, pattern: 'beads', corner: 'none', hang: 'loop' },
-  scallop: { edge: 'scallop', profile: 'ogee', text: 'Summer 2026', textStyle: 'inlay', hang: 'magnets' }, oval: { shape: 'oval', pattern: 'laurel', accent: false },
+  scallop: { edge: 'scallop', profile: 'ogee', text: 'Summer 2026', textStyle: 'inlay', hang: 'magnets' }, oval: { shape: 'oval', pattern: 'laurel', accent: false, hold: 'panel' },
 };
 // The CLI wants flattened presets, so resolve "inherits" chains first.
 const flat = (kind, name) => { const j = JSON.parse(readFileSync(`${prof}${kind}/${name}.json`, 'utf8')); let o = j.inherits ? { ...flat(kind, j.inherits), ...j } : j;

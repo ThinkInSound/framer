@@ -14,7 +14,8 @@ Everything runs on your computer. Designs are saved in that browser.
 - Open the downloaded 3MF in Bambu Studio and choose your H2S, filament and process as usual. Bigger designs give one 3MF per plate.
 - Frames print face up with the back on the bed. With "Slope the lip" on, the lip behind the picture needs no supports.
 - The ornament is a separate part set to filament slot 2, so check the slot colours before slicing.
-- Snap ridges and joining keys depend on your filament's fit. Print a small frame first, then adjust "Gap around the picture".
+- Push-in clips hold the picture from behind with no backing panel. For a photo without glass, put a piece of card behind it so it stays flat, and add its thickness to "Picture and mat thickness".
+- Clips, snap ridges and joining keys depend on your filament's fit. Print a small frame first.
 
 ## Code
 

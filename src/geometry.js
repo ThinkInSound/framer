@@ -52,8 +52,10 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
   const pts = prof.pts(p.face).map(q => [...q]);
   p.drop = Math.min(p.drop, prof.maxDrop ?? Infinity);
   const nubProud = p.clearance + 0.5;
-  const nubH = p.nubs ? 2 * nubProud + 0.4 : 0.6;
-  const rabbet = nubH + p.backing + p.photo + p.glass;
+  const clips = p.hold === 'clips', ridges = p.hold === 'panel' || p.hold === 'ridges';
+  const CLIP = { neck: 4, wide: 6.5, reach: 8, sink: 0.2, room: 3 }; // half widths, tongue length, recess, space behind the picture
+  const nubH = clips ? CLIP.room : ridges ? 2 * nubProud + 0.4 : 0.6;
+  const rabbet = nubH + (clips ? 0 : p.backing) + p.photo + p.glass;
   const lipT = p.lip / p.face;
   const profileAt = t => {
     for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) {
@@ -71,7 +73,7 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
   need = Math.max(need, p.drop + 3);
   if (p.depth < need - 1e-6) {
     p.depth = Math.ceil(need * 2) / 2;
-    warn(`Frame depth raised to ${mm(p.depth)} to fit the glass, picture and backing behind this profile.`);
+    warn(`Frame depth raised to ${mm(p.depth)} to fit everything that sits behind this profile.`);
   }
   const T = p.depth;
   if (p.edge !== 'plain' && p.edgePitch < p.edgeAmp) p.edgePitch = p.edgeAmp;
@@ -363,6 +365,52 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
     loops = { tabs: Manifold.union(tabs).subtract(prism(insert, -1, 20)), holes: Manifold.union(holes) };
   }
 
+  // ---------- push-in clips ----------
+  // A dovetail foot presses into the back of the frame; its tongue holds the picture.
+  // Clip drawings use x along the edge and y outwards from the edge of the recess.
+  if (clips) {
+    const reach = Math.min(CLIP.reach, Math.min(p.w, p.h) / 5), long = Math.min(7, p.face - p.lip - 1.6);
+    const tail = (g, y0) => {
+      const at = y => CLIP.neck + ((CLIP.wide - CLIP.neck) * Math.max(0, y)) / long;
+      const y1 = Math.max(0, y0); // straight neck up to the edge of the recess, then the flare
+      return poly([[-at(y0) + g, y0], [at(y0) - g, y0], [at(y1) - g, y1], [CLIP.wide - g, long - g], [g - CLIP.wide, long - g], [g - at(y1), y1]]);
+    };
+    const base = insertPoly.findIndex((a, i) => { const b = insertPoly[(i + 1) % insertPoly.length]; return a[0] <= 0 && b[0] > 0 && a[1] < 0; });
+    const a = insertPoly[base], b = insertPoly[(base + 1) % insertPoly.length];
+    const start = [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
+    const track = new Path([start, ...insertPoly.slice(base + 1), ...insertPoly.slice(0, base + 1)], true);
+    const count = Math.min(16, Math.max(4, Math.round(track.length / 220) * 2)), placed = [];
+    const depth = 4;
+    for (let k = 0; k < count && long >= 4; k++) {
+      const mirror = k < count / 2 ? 1 : -1;
+      for (let j = 0; j < 80; j++) {
+        const at = (track.length * (k + 0.5)) / count + mirror * (j % 2 ? 1 : -1) * Math.ceil(j / 2);
+        const q = track.point(at), l = track.point(at - 7), r = track.point(at + 7);
+        const len = Math.hypot(r.x - l.x, r.y - l.y);
+        const sag = Math.abs((r.x - l.x) * (l.y - q.y) - (l.x - q.x) * (r.y - l.y)) / len;
+        if (sag > 0.9 || len < 13.6 || (splitX && Math.abs(q.x) < 10) || (splitY && Math.abs(q.y) < 10)) continue;
+        if (placed.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 16)) continue;
+        const angle = (Math.atan2(l.x - r.x, r.y - l.y) * 180) / Math.PI - 90; // turn y to face outwards
+        const put = cs => cs.rotate(angle).translate([q.x, q.y]);
+        if (!fits(put(tail(0, 2.2)), depth)) continue;
+        backCuts.push(prism(put(tail(0, -3)), -1, depth)); claim(put(tail(0, 0)));
+        placed.push({ x: q.x, y: q.y, z: CLIP.sink, angle }); break;
+      }
+    }
+    if (placed.length < count) warn(placed.length < 2
+      ? 'The frame is too slim for push-in clips. Widen it, or choose another way to hold the picture.'
+      : `Only ${placed.length} of ${count} clips fit. Widen the frame for a firmer hold.`);
+    const thick = CLIP.room - CLIP.sink + 0.1; // a touch over, so it presses on the picture
+    const foot = prism(tail(0.1, -0.5), 0, depth - 0.3);
+    const ribs = prism(CrossSection.union([-1, 1].flatMap(e => [0.35, 0.75].map(f => circle(0.5, e * (CLIP.neck + (CLIP.wide - CLIP.neck) * f - 0.32), long * f, 16)))), 0, depth - 1.3);
+    const w = CLIP.neck - 0.1, step = -reach * 0.6;
+    const tongue = prism(box2(-w, step, w, 0), 0, thick)
+      .add(prism(poly([[-w, step], [-w + 1.5, -reach], [w - 1.5, -reach], [w, step]]), 0, thick - 1)); // thin tip leaves room to pry it out
+    const clip = Manifold.union([foot, ribs, tongue]);
+    placed.forEach((at, i) => extras.push({ name: `Clip ${i + 1}`, kind: 'clip', body: clip, at }));
+    if (placed.length) notes.push('Lay the picture in from the back, then press the clips into their slots. Lift a clip by its thin tip to take it out.');
+  }
+
   // ---------- assemble ----------
   const raised = add.length ? Manifold.union(add) : null;
   let body = mould, accent = null;
@@ -378,7 +426,7 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
   }
   let hollow = Manifold.union([cavity, ...backCuts, ...(loops ? [loops.holes] : [])]);
   body = body.subtract(hollow);
-  if (p.nubs) body = body.add(makeNubs().intersect(prism(outline.offset(-1, 'Miter', 3), 0, 20)));
+  if (ridges) body = body.add(makeNubs().intersect(prism(outline.offset(-1, 'Miter', 3), 0, 20)));
   if (accent) accent = accent.subtract(hollow);
 
   function makeNubs() {
@@ -421,7 +469,7 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
     accent: accents[i] && accents[i].volume() > 0.5 ? accents[i] : null,
   }));
 
-  if (p.panel) {
+  if (p.hold === 'panel') {
     let cs2 = insert.offset(-0.3, 'Miter', 3);
     const pb = cs2.bounds();
     const px = pb.max[0] - pb.min[0], py = pb.max[1] - pb.min[1];
@@ -460,7 +508,7 @@ export function buildFrame(wasm, arena, input, fonts = {}) {
   return {
     parts, plates, warnings, notes,
     outline: outlinePoly, opening: openingPoly, insert: insertPoly,
-    info: { width: W, height: ob.max[1] - ob.min[1], depth: topZ, rabbet, nubH, resolved: p, hangOK,
+    info: { width: W, height: ob.max[1] - ob.min[1], depth: topZ, rabbet, nubH, back: rabbet - p.glass - p.photo, resolved: p, hangOK,
       volume: parts.reduce((v, q) => v + q.body.volume() + (q.accent ? q.accent.volume() : 0), 0) / 1000 },
   };
 

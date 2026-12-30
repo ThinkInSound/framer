@@ -25,6 +25,7 @@ export function createViewer(canvas) {
     body: new THREE.MeshStandardMaterial({ roughness: 0.62 }),
     accent: new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.15 }),
     panel: new THREE.MeshStandardMaterial({ color: '#b9b4a8', roughness: 0.8 }),
+    reverse: new THREE.MeshStandardMaterial({ color: '#e6e4dc', roughness: 0.95, side: THREE.BackSide }),
     wall: new THREE.MeshStandardMaterial({ color: '#c3cac7', roughness: 1 }),
     bed: new THREE.MeshStandardMaterial({ color: '#3a3f42', roughness: 0.9 }),
     grid: new THREE.LineBasicMaterial({ color: '#59605f' }),
@@ -85,16 +86,22 @@ export function createViewer(canvas) {
       }
     }
     for (const part of design.parts) {
-      if (view !== 'plates' && !['frame', 'panel'].includes(part.kind)) continue;
+      if (view !== 'plates' && !['frame', 'panel', 'clip'].includes(part.kind)) continue;
       const g = new THREE.Group();
-      g.add(mesh(geom(part.body), part.kind === 'panel' ? mats.panel : mats.body));
+      g.add(mesh(geom(part.body), part.kind === 'panel' ? mats.panel : part.kind === 'clip' && view === 'back' ? mats.accent : mats.body));
       if (part.accent) g.add(mesh(geom(part.accent), mats.accent));
       if (view === 'plates') {
         const { rot, x, y, plate } = part.place, { min, max } = part.box, [ox, oy] = plateAt(plate);
         g.rotation.z = rot ? Math.PI / 2 : 0;
         g.position.set(ox + (rot ? x + max[1] : x - min[0]), oy + (rot ? y - min[0] : y - min[1]), -min[2]);
+      } else if (part.at) {
+        g.rotation.z = (part.at.angle * Math.PI) / 180; g.position.set(part.at.x, part.at.y, part.at.z);
       } else if (part.lift) g.position.z = part.lift;
       root.add(g);
+    }
+    if (view === 'back' && !design.parts.some(q => q.kind === 'panel')) { // the picture seen from behind
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(design.insert.map(q => new THREE.Vector2(...q)))), mats.reverse);
+      m.position.z = design.info.back; m.receiveShadow = true; root.add(m);
     }
     if (view === 'front') {
       const wall = mesh(new THREE.PlaneGeometry(9000, 9000), mats.wall); wall.castShadow = false; wall.position.z = -0.2;

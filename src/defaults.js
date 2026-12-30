@@ -15,10 +15,18 @@ export const DEFAULTS = {
   hang: 'keyhole', hangCount: 1, nailHead: 8, nailShank: 3.5, magnetD: 10, magnetH: 3,
   stand: false, standAngle: 12,
 
-  glass: 2, photo: 0.5, backing: 2, panel: true, nubs: true, clearance: 0.5, chamferLip: true,
+  glass: 2, photo: 0.5, hold: 'clips', backing: 2, clearance: 0.5, chamferLip: true,
   split: 'auto',
 
   accent: true, bodyColor: '#2F4A43', accentColor: '#D9A441',
+};
+
+// Ways to keep the picture in from behind.
+export const HOLD = {
+  clips: 'Push-in clips, no backing needed',
+  panel: 'Printed backing panel that snaps in',
+  ridges: 'Snap ridges for your own card or board',
+  none: 'Nothing, I will tape it',
 };
 
 export const FONTS = {
